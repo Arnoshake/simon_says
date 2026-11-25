@@ -30,6 +30,8 @@ module simon_says (
     logic        seq_done;
     logic        wrong_input;
     logic        turn_done;
+    
+    logic [3:0] game_sequence[MAX_SQ_LEN-1:0];
 
     // -------------------------------------------------------------------------
     // Controller FSMD Instantiation
@@ -53,6 +55,13 @@ module simon_says (
         .speed_active (latched_speed),
         .led_on_phase (led_on_phase),
         .step_tick    (step_tick)
+    );
+    
+    sequence_generator u_seq (
+        .clk         (clk),
+        .enable      (),
+        
+    
     );
 
     // -------------------------------------------------------------------------
