@@ -173,6 +173,7 @@ module top (
         .speed_up_pulse   (speed_up_pulse),
         .speed_down_pulse (speed_down_pulse),
         .start_game_pulse (start_game_pulse),
+        .return_to_idle   (1'b0),
         .sw_sync          (sw_clean),
         .rightmost_sw     (rightmost_sw),
         .game_state       (game_state),

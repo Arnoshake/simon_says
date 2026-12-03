@@ -98,10 +98,17 @@ module simon_says #(
     // -------------------------------------------------------------------------
     logic [15:0] sw_toggle;
     logic        sw_toggled;
+    logic [3:0]  expected_lane;
 
     assign sw_toggle  = sw_sync ^ sw_prev;
     assign sw_toggled = (sw_toggle != 16'd0);
     assign seq_gen_enable = ((state_q == S_IDLE) || (state_q == S_GAME_OVER)) && start_game_pulse;
+
+    assign expected_lane = (master_sequence[turn_idx] <= rightmost_sw)
+                           ? master_sequence[turn_idx]
+                           : ((rightmost_sw == 4'd0)
+                              ? 4'd0
+                              : (master_sequence[turn_idx] % ({1'b0, rightmost_sw} + 5'd1)));
 
     always_ff @(posedge clk) begin
         seq_gen_enable_d <= seq_gen_enable;
@@ -112,6 +119,10 @@ module simon_says #(
         wrong_input    = 1'b0;
         turn_done      = 1'b0;
         seq_gen_reset  = 1'b1; // Active-low reset: 1 during normal operation
+
+        if (start_game_pulse || ((prev_state_q == S_GAME_OVER) && (state_q == S_SHOW_SEQ))) begin
+            seq_gen_reset = 1'b0;
+        end
 
         // Assert seq_done on the final step's step_tick during playback
         if ((state_q == S_SHOW_SEQ) && step_tick &&
@@ -144,22 +155,18 @@ module simon_says #(
     // 5. Phase A: Idle Configuration & Game Initialization
     // -------------------------------------------------------------------------
     always_ff @(posedge clk) begin
-    if (state_q == S_IDLE) begin
-        if (speed_up_pulse) begin
-            speed_lvl <= (speed_lvl < 4'd9) ? (speed_lvl + 4'd1) : 4'd9;
-        end else if (speed_down_pulse) begin
-            speed_lvl <= (speed_lvl > 4'd0) ? (speed_lvl - 4'd1) : 4'd0;
+        if (state_q == S_IDLE) begin
+            if (speed_up_pulse) begin
+                speed_lvl <= (speed_lvl < 4'd9) ? (speed_lvl + 4'd1) : 4'd9;
+            end else if (speed_down_pulse) begin
+                speed_lvl <= (speed_lvl > 4'd0) ? (speed_lvl - 4'd1) : 4'd0;
+            end
         end
 
-        if (start_game_pulse) begin
-            latched_speed  <= speed_lvl;
-            score          <= '0;
-            seq_len        <= ($bits(seq_len))'(1);
-            play_idx       <= '0;
-            turn_idx       <= '0;
+        if (((state_q == S_IDLE) || (state_q == S_GAME_OVER)) && start_game_pulse) begin
+            latched_speed <= speed_lvl;
         end
     end
-end
 
     // -------------------------------------------------------------------------
     // 6. Phase B: Sequence Playback (S_SHOW_SEQ)
@@ -168,13 +175,16 @@ end
     // note that play_idx and seq_len are different bit widths due to 0 vs 1 indexing (idx vs len)
     
     always_ff @(posedge clk) begin
-        if (state_q == S_SHOW_SEQ) begin
+        if (((state_q == S_IDLE) || (state_q == S_GAME_OVER)) && start_game_pulse) begin
+            play_idx   <= '0;
+            seq_led_on <= 1'b0;
+        end else if (state_q == S_SHOW_SEQ) begin
             // TODO: Set active_lane from master_sequence[play_idx] (clamped/masked to rightmost_sw)
             active_lane <= (master_sequence[play_idx] <= rightmost_sw) // make sure the sequence idx is within the active lane
                            ? master_sequence[play_idx] // sequence idx is within the lane
                            : ((rightmost_sw == 4'd0) //if the sequence idx is outside the active lane due to the active lane being 1 switch wide
                               ? 4'd0 // sets the active lane to that single switch
-                              : (master_sequence[play_idx] % (rightmost_sw + 4'd1))); // otherwise modulus the sequence so it is within
+                              : (master_sequence[play_idx] % ({1'b0, rightmost_sw} + 5'd1))); // otherwise modulus the sequence so it is within
             // TODO: Drive seq_led_on from led_on_phase
             seq_led_on <= led_on_phase;
             // TODO: Increment play_idx on step_tick while play_idx < seq_len - 1; reset play_idx/turn_idx when done
@@ -185,10 +195,8 @@ end
                     play_idx <= play_idx + ($bits(play_idx))'(1);  //increment to the next entry if not at end
                 end else begin
                     play_idx <= '0; // if you're at the end, reset your idx for the next entry to begin
-                    turn_idx <= '0;
                 end
             end
-        
         end else begin
             seq_led_on <= 1'b0; //safety to ensure LED is off outside of this phase
         end
@@ -197,16 +205,15 @@ end
     // -------------------------------------------------------------------------
     // 7. Phase C: Player Turn & Score Progression (S_PLAYER_TURN)
     // -------------------------------------------------------------------------
-    logic [3:0] expected_lane;
-
-    assign expected_lane = (master_sequence[turn_idx] <= rightmost_sw)
-                           ? master_sequence[turn_idx]
-                           : ((rightmost_sw == 4'd0)
-                              ? 4'd0
-                              : (master_sequence[turn_idx] % ({1'b0, rightmost_sw} + 5'd1)));
-                              
     always_ff @(posedge clk) begin
-        if (state_q == S_PLAYER_TURN) begin
+        if (((state_q == S_IDLE) || (state_q == S_GAME_OVER)) && start_game_pulse) begin
+            score    <= '0;
+            seq_len  <= ($bits(seq_len))'(1);
+            turn_idx <= '0;
+        end else if ((state_q == S_SHOW_SEQ) && step_tick &&
+                     !(play_idx < (seq_len - ($bits(play_idx))'(1)))) begin
+            turn_idx <= '0;
+        end else if (state_q == S_PLAYER_TURN) begin
             if (sw_toggled) begin
                 // Require a single switch toggle on the expected lane
                 if ($onehot(sw_toggle) && sw_toggle[expected_lane]) begin
@@ -227,19 +234,8 @@ end
     // -------------------------------------------------------------------------
     // 8. Phase D: Game Over Housekeeping (S_GAME_OVER)
     // -------------------------------------------------------------------------
-    always_ff @(posedge clk) begin
-        if (state_q == S_GAME_OVER) begin
-            seq_led_on <= 1'b0;
-            // TODO: If start_game_pulse is used for quick restart, re-initialize game state/sequence here
-            if (start_game_pulse) begin
-                latched_speed <= speed_lvl;
-                score         <= 14'd0;
-                seq_len       <= ($bits(seq_len))'(1);
-                play_idx      <= '0;
-                turn_idx      <= '0;
-            end
-        end
-    end
+    // TODO: If start_game_pulse is used for quick restart, re-initialize game state/sequence here
+    // (Handled in single-driver blocks above so Vivado does not infer multiple drivers)
 
     // -------------------------------------------------------------------------
     // 9. Power-Up Defaults
