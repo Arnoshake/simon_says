@@ -137,22 +137,22 @@ module top (
     always_comb begin
         rightmost_sw_comb = 4'd0;
 
-        if      (sw_clean[15]) rightmost_sw_comb = 4'd15;
-        else if (sw_clean[14]) rightmost_sw_comb = 4'd14;
-        else if (sw_clean[13]) rightmost_sw_comb = 4'd13;
-        else if (sw_clean[12]) rightmost_sw_comb = 4'd12;
-        else if (sw_clean[11]) rightmost_sw_comb = 4'd11;
-        else if (sw_clean[10]) rightmost_sw_comb = 4'd10;
-        else if (sw_clean[9])  rightmost_sw_comb = 4'd9;
-        else if (sw_clean[8])  rightmost_sw_comb = 4'd8;
-        else if (sw_clean[7])  rightmost_sw_comb = 4'd7;
-        else if (sw_clean[6])  rightmost_sw_comb = 4'd6;
-        else if (sw_clean[5])  rightmost_sw_comb = 4'd5;
-        else if (sw_clean[4])  rightmost_sw_comb = 4'd4;
-        else if (sw_clean[3])  rightmost_sw_comb = 4'd3;
-        else if (sw_clean[2])  rightmost_sw_comb = 4'd2;
+        if      (sw_clean[0])  rightmost_sw_comb = 4'd0;
         else if (sw_clean[1])  rightmost_sw_comb = 4'd1;
-        else if (sw_clean[0])  rightmost_sw_comb = 4'd0;
+        else if (sw_clean[2])  rightmost_sw_comb = 4'd2;
+        else if (sw_clean[3])  rightmost_sw_comb = 4'd3;
+        else if (sw_clean[4])  rightmost_sw_comb = 4'd4;
+        else if (sw_clean[5])  rightmost_sw_comb = 4'd5;
+        else if (sw_clean[6])  rightmost_sw_comb = 4'd6;
+        else if (sw_clean[7])  rightmost_sw_comb = 4'd7;
+        else if (sw_clean[8])  rightmost_sw_comb = 4'd8;
+        else if (sw_clean[9])  rightmost_sw_comb = 4'd9;
+        else if (sw_clean[10]) rightmost_sw_comb = 4'd10;
+        else if (sw_clean[11]) rightmost_sw_comb = 4'd11;
+        else if (sw_clean[12]) rightmost_sw_comb = 4'd12;
+        else if (sw_clean[13]) rightmost_sw_comb = 4'd13;
+        else if (sw_clean[14]) rightmost_sw_comb = 4'd14;
+        else if (sw_clean[15]) rightmost_sw_comb = 4'd15;
     end
 
     // Latch rightmost active switch on initial start from IDLE (preserve on fast restart)
