@@ -16,7 +16,6 @@ module sequence_generator #(
 
     // 32-bit internal LFSR state
     logic [31:0] lfsr_state;
-    logic [31:0] temp_lfsr;
 
     // 32-bit Galois LFSR step function (maximal-length polynomial: x^32 + x^22 + x^2 + x^1 + 1)
     function automatic logic [31:0] next_lfsr(input logic [31:0] current);
@@ -25,6 +24,25 @@ module sequence_generator #(
         next_lfsr = current >> 1;
         if (feedback) begin
             next_lfsr ^= 32'h80200003; // Tap mask
+        end
+    endfunction
+
+    // Generate a DATA_WIDTH-bit value and advance LFSR state by DATA_WIDTH steps
+    function automatic logic [31:0] step_word(
+        input  logic [31:0]       start_state,
+        output logic [DATA_WIDTH-1:0] word_out
+    );
+        logic [31:0] s;
+        logic [DATA_WIDTH-1:0] w;
+        begin
+            s = start_state;
+            w = '0;
+            for (int b = 0; b < DATA_WIDTH; b++) begin
+                s    = next_lfsr(s);
+                w[b] = s[0];
+            end
+            word_out  = w;
+            step_word = s;
         end
     endfunction
 
@@ -46,17 +64,16 @@ module sequence_generator #(
                 game_sequence[i] <= '0;
             end
         end else if (enable) begin
-            temp_lfsr = lfsr_state;
+            logic [31:0] cur_lfsr;
+            logic [DATA_WIDTH-1:0] lane_val;
+            cur_lfsr = lfsr_state;
 
-            // Populate every element and bit of the unpacked array in one cycle
             for (int i = 0; i < SEQUENCE_LEN; i++) begin
-                for (int b = 0; b < DATA_WIDTH; b++) begin
-                    temp_lfsr           = next_lfsr(temp_lfsr);
-                    game_sequence[i][b] <= temp_lfsr[0];
-                end
+                cur_lfsr         = step_word(cur_lfsr, lane_val);
+                game_sequence[i] <= lane_val;
             end
 
-            lfsr_state    <= temp_lfsr;
+            lfsr_state    <= cur_lfsr;
             sequence_done <= 1'b1;
         end else begin
             sequence_done <= 1'b0;

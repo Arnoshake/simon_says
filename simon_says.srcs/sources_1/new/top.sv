@@ -77,9 +77,12 @@ module top (
     // -------------------------------------------------------------------------
     logic prev_u, prev_c, prev_d; // Previous-cycle debounced button states
 
-    wire speed_up_pulse   = clean_u & ~prev_u; // 1-cycle pulse when btnU goes 0 -> 1
+    wire up_edge          = clean_u & ~prev_u; // 1-cycle pulse when btnU goes 0 -> 1
     wire start_game_pulse = clean_c & ~prev_c; // 1-cycle pulse when btnC goes 0 -> 1
-    wire speed_down_pulse = clean_d & ~prev_d; // 1-cycle pulse when btnD goes 0 -> 1
+    wire down_edge        = clean_d & ~prev_d; // 1-cycle pulse when btnD goes 0 -> 1
+    wire return_to_idle   = (game_state == 2'd3) && (up_edge || down_edge);
+    wire speed_up_pulse   = (game_state == 2'd0) && up_edge;
+    wire speed_down_pulse = (game_state == 2'd0) && down_edge;
 
     always_ff @(posedge clk) begin
         prev_u <= clean_u;
@@ -129,32 +132,32 @@ module top (
     // Rightmost ON switch (lowest index 0..15; sw[0] is rightmost) latched at
     // game start sets the inclusive upper switch index (0..15) for sequence lanes.
     logic [3:0] rightmost_sw_comb;
-    logic [3:0] rightmost_sw;
+    logic [3:0] rightmost_sw = 4'd3;
 
     always_comb begin
         rightmost_sw_comb = 4'd0;
 
-        if      (sw_clean[0])  rightmost_sw_comb = 4'd0;
-        else if (sw_clean[1])  rightmost_sw_comb = 4'd1;
-        else if (sw_clean[2])  rightmost_sw_comb = 4'd2;
-        else if (sw_clean[3])  rightmost_sw_comb = 4'd3;
-        else if (sw_clean[4])  rightmost_sw_comb = 4'd4;
-        else if (sw_clean[5])  rightmost_sw_comb = 4'd5;
-        else if (sw_clean[6])  rightmost_sw_comb = 4'd6;
-        else if (sw_clean[7])  rightmost_sw_comb = 4'd7;
-        else if (sw_clean[8])  rightmost_sw_comb = 4'd8;
-        else if (sw_clean[9])  rightmost_sw_comb = 4'd9;
-        else if (sw_clean[10]) rightmost_sw_comb = 4'd10;
-        else if (sw_clean[11]) rightmost_sw_comb = 4'd11;
-        else if (sw_clean[12]) rightmost_sw_comb = 4'd12;
-        else if (sw_clean[13]) rightmost_sw_comb = 4'd13;
+        if      (sw_clean[15]) rightmost_sw_comb = 4'd15;
         else if (sw_clean[14]) rightmost_sw_comb = 4'd14;
-        else if (sw_clean[15]) rightmost_sw_comb = 4'd15;
+        else if (sw_clean[13]) rightmost_sw_comb = 4'd13;
+        else if (sw_clean[12]) rightmost_sw_comb = 4'd12;
+        else if (sw_clean[11]) rightmost_sw_comb = 4'd11;
+        else if (sw_clean[10]) rightmost_sw_comb = 4'd10;
+        else if (sw_clean[9])  rightmost_sw_comb = 4'd9;
+        else if (sw_clean[8])  rightmost_sw_comb = 4'd8;
+        else if (sw_clean[7])  rightmost_sw_comb = 4'd7;
+        else if (sw_clean[6])  rightmost_sw_comb = 4'd6;
+        else if (sw_clean[5])  rightmost_sw_comb = 4'd5;
+        else if (sw_clean[4])  rightmost_sw_comb = 4'd4;
+        else if (sw_clean[3])  rightmost_sw_comb = 4'd3;
+        else if (sw_clean[2])  rightmost_sw_comb = 4'd2;
+        else if (sw_clean[1])  rightmost_sw_comb = 4'd1;
+        else if (sw_clean[0])  rightmost_sw_comb = 4'd0;
     end
 
-    // Latch rightmost active switch on start_game_pulse (default 4'd3 if none ON)
+    // Latch rightmost active switch on initial start from IDLE (preserve on fast restart)
     always_ff @(posedge clk) begin
-        if (start_game_pulse) begin
+        if ((game_state == 2'd0) && start_game_pulse) begin
             rightmost_sw <= (|sw_clean) ? rightmost_sw_comb : 4'd3;
         end
     end
@@ -173,7 +176,7 @@ module top (
         .speed_up_pulse   (speed_up_pulse),
         .speed_down_pulse (speed_down_pulse),
         .start_game_pulse (start_game_pulse),
-        .return_to_idle   (1'b0),
+        .return_to_idle   (return_to_idle),
         .sw_sync          (sw_clean),
         .rightmost_sw     (rightmost_sw),
         .game_state       (game_state),

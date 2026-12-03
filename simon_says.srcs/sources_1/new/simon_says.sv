@@ -87,7 +87,7 @@ module simon_says #(
         .DATA_WIDTH   (4)
     ) u_sequence_generator (
         .clk           (clk),
-        .enable        (seq_gen_enable_d),
+        .enable        (seq_gen_enable),
         .rst_n         (seq_gen_reset),
         .game_sequence (master_sequence),
         .sequence_done (seq_gen_done)
@@ -102,7 +102,7 @@ module simon_says #(
 
     assign sw_toggle  = sw_sync ^ sw_prev;
     assign sw_toggled = (sw_toggle != 16'd0);
-    assign seq_gen_enable = ((state_q == S_IDLE) || (state_q == S_GAME_OVER)) && start_game_pulse;
+    assign seq_gen_enable = start_game_pulse;
 
     assign expected_lane = (master_sequence[turn_idx] <= rightmost_sw)
                            ? master_sequence[turn_idx]
@@ -113,6 +113,7 @@ module simon_says #(
     always_ff @(posedge clk) begin
         seq_gen_enable_d <= seq_gen_enable;
     end
+
     always_comb begin
         reset_tick_cnt = 1'b0;
         seq_done       = 1'b0;
@@ -120,22 +121,19 @@ module simon_says #(
         turn_done      = 1'b0;
         seq_gen_reset  = 1'b1; // Active-low reset: 1 during normal operation
 
-        if (start_game_pulse || ((prev_state_q == S_GAME_OVER) && (state_q == S_SHOW_SEQ))) begin
-            seq_gen_reset = 1'b0;
-        end
-
         // Assert seq_done on the final step's step_tick during playback
-        if ((state_q == S_SHOW_SEQ) && step_tick &&
+        if (!start_game_pulse && (state_q == S_SHOW_SEQ) && step_tick &&
             (($bits(seq_len))'(play_idx) == (seq_len - ($bits(seq_len))'(1)))) begin
             seq_done = 1'b1;
         end
 
-        // Reset tick generator when starting a game or entering S_SHOW_SEQ
-        if (((prev_state_q != S_SHOW_SEQ) && (state_q == S_SHOW_SEQ)) || start_game_pulse) begin
+        // Reset tick generator when starting/restarting a game or entering S_SHOW_SEQ
+        if (start_game_pulse || ((prev_state_q != S_SHOW_SEQ) && (state_q == S_SHOW_SEQ))) begin
             reset_tick_cnt = 1'b1;
         end
+
         // Drive wrong_input and turn_done when a switch toggles during S_PLAYER_TURN
-        if ((state_q == S_PLAYER_TURN) && sw_toggled) begin
+        if (!start_game_pulse && (state_q == S_PLAYER_TURN) && sw_toggled) begin
             if (!($onehot(sw_toggle) && sw_toggle[expected_lane])) begin
                 wrong_input = 1'b1;
             end else if (($bits(seq_len))'(turn_idx) == (seq_len - ($bits(seq_len))'(1))) begin
@@ -161,10 +159,10 @@ module simon_says #(
             end else if (speed_down_pulse) begin
                 speed_lvl <= (speed_lvl > 4'd0) ? (speed_lvl - 4'd1) : 4'd0;
             end
-        end
 
-        if (((state_q == S_IDLE) || (state_q == S_GAME_OVER)) && start_game_pulse) begin
-            latched_speed <= speed_lvl;
+            if (start_game_pulse) begin
+                latched_speed <= speed_lvl;
+            end
         end
     end
 
@@ -175,7 +173,7 @@ module simon_says #(
     // note that play_idx and seq_len are different bit widths due to 0 vs 1 indexing (idx vs len)
     
     always_ff @(posedge clk) begin
-        if (((state_q == S_IDLE) || (state_q == S_GAME_OVER)) && start_game_pulse) begin
+        if (start_game_pulse) begin
             play_idx   <= '0;
             seq_led_on <= 1'b0;
         end else if (state_q == S_SHOW_SEQ) begin
@@ -206,7 +204,7 @@ module simon_says #(
     // 7. Phase C: Player Turn & Score Progression (S_PLAYER_TURN)
     // -------------------------------------------------------------------------
     always_ff @(posedge clk) begin
-        if (((state_q == S_IDLE) || (state_q == S_GAME_OVER)) && start_game_pulse) begin
+        if (start_game_pulse) begin
             score    <= '0;
             seq_len  <= ($bits(seq_len))'(1);
             turn_idx <= '0;
@@ -241,19 +239,16 @@ module simon_says #(
     // 9. Power-Up Defaults
     // -------------------------------------------------------------------------
     initial begin
-        speed_lvl     = 4'd5;
-        latched_speed = 4'd5;
-        score         = 14'd0;
-        active_lane   = 4'd0;
-        seq_led_on    = 1'b0;
-        seq_len       = '0;
-        play_idx      = '0;
-        turn_idx      = '0;
-        sw_prev       = 16'd0;
+        speed_lvl        = 4'd5;
+        latched_speed    = 4'd5;
+        score            = 14'd0;
+        active_lane      = 4'd0;
+        seq_led_on       = 1'b0;
+        seq_len          = '0;
+        play_idx         = '0;
+        turn_idx         = '0;
+        sw_prev          = 16'd0;
         seq_gen_enable_d = 1'b0;
-        for (int i = 0; i < MAX_SEQ_LEN; i++) begin
-            master_sequence[i] = 4'd0;
-        end
     end
 
 endmodule
