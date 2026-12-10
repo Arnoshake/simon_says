@@ -10,7 +10,7 @@ module simon_says #(
     input  logic        start_game_pulse, // 1-cycle pulse from btnC
     input  logic        return_to_idle,   // 1-cycle pulse to return to IDLE from GAME_OVER
     input  logic [15:0] sw_sync,          // Debounced switch states (stay in position)
-    input  logic [3:0]  rightmost_sw,     // Latched upper lane bound (0..15)
+    input  logic [3:0]  leftmost_sw,     // Latched upper lane bound (0..15)
     output logic [1:0]  game_state,       // 0: IDLE, 1: SHOW_SEQ, 2: PLAYER_TURN, 3: GAME_OVER
     output logic        seq_led_on,       // 1 while illuminating a sequence step
     output logic [3:0]  active_lane,      // Active sequence lane (0..15)
@@ -120,7 +120,7 @@ module simon_says #(
     assign sw_toggled = (sw_toggle != 16'd0);
     assign seq_gen_enable = start_game_pulse;
 
-    assign expected_lane = wrap_lane(master_sequence[turn_idx], rightmost_sw);
+    assign expected_lane = wrap_lane(master_sequence[turn_idx], leftmost_sw);
                               
     // Register expected_lane in S_SHOW_SEQ / S_PLAYER_TURN instead of computing % on the switch path
     logic [3:0] expected_lane_q;
@@ -195,11 +195,11 @@ module simon_says #(
             play_idx   <= '0;
             seq_led_on <= 1'b0;
         end else if (state_q == S_SHOW_SEQ) begin
-            // TODO: Set active_lane from master_sequence[play_idx] (clamped/masked to rightmost_sw)
-            active_lane <= wrap_lane(master_sequence[play_idx], rightmost_sw);
-            // TODO: Drive seq_led_on from led_on_phase
+        
+            active_lane <= wrap_lane(master_sequence[play_idx], leftmost_sw);
+
             seq_led_on <= led_on_phase;
-            // TODO: Increment play_idx on step_tick while play_idx < seq_len - 1; reset play_idx/turn_idx when done
+
             
             // Step to next sequence entry on step_tick
             if (step_tick) begin
@@ -246,9 +246,7 @@ module simon_says #(
     // -------------------------------------------------------------------------
     // 8. Phase D: Game Over Housekeeping (S_GAME_OVER)
     // -------------------------------------------------------------------------
-    // TODO: If start_game_pulse is used for quick restart, re-initialize game state/sequence here
-    // (Handled in single-driver blocks above so Vivado does not infer multiple drivers)
-
+    
     // -------------------------------------------------------------------------
     // 9. Power-Up Defaults
     // -------------------------------------------------------------------------

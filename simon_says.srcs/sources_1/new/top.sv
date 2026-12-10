@@ -127,38 +127,38 @@ module top (
     end
 
     // -------------------------------------------------------------------------
-    // 2c. Establishing the "Event Lane" (Rightmost ON switch latched at start)
+    // 2c. Establishing the "Event Lane" (leftmost ON switch latched at start)
     // -------------------------------------------------------------------------
-    // Rightmost ON switch (lowest index 0..15; sw[0] is rightmost) latched at
+    // leftmost ON switch (lowest index 0..15; sw[0] is leftmost) latched at
     // game start sets the inclusive upper switch index (0..15) for sequence lanes.
-    logic [3:0] rightmost_sw_comb;
-    logic [3:0] rightmost_sw = 4'd3;
+    logic [3:0] leftmost_sw_comb;
+    logic [3:0] leftmost_sw = 4'd3;
 
     always_comb begin
-        rightmost_sw_comb = 4'd0;
+        leftmost_sw_comb = 4'd0;
 
-        if      (sw_clean[0])  rightmost_sw_comb = 4'd0;
-        else if (sw_clean[1])  rightmost_sw_comb = 4'd1;
-        else if (sw_clean[2])  rightmost_sw_comb = 4'd2;
-        else if (sw_clean[3])  rightmost_sw_comb = 4'd3;
-        else if (sw_clean[4])  rightmost_sw_comb = 4'd4;
-        else if (sw_clean[5])  rightmost_sw_comb = 4'd5;
-        else if (sw_clean[6])  rightmost_sw_comb = 4'd6;
-        else if (sw_clean[7])  rightmost_sw_comb = 4'd7;
-        else if (sw_clean[8])  rightmost_sw_comb = 4'd8;
-        else if (sw_clean[9])  rightmost_sw_comb = 4'd9;
-        else if (sw_clean[10]) rightmost_sw_comb = 4'd10;
-        else if (sw_clean[11]) rightmost_sw_comb = 4'd11;
-        else if (sw_clean[12]) rightmost_sw_comb = 4'd12;
-        else if (sw_clean[13]) rightmost_sw_comb = 4'd13;
-        else if (sw_clean[14]) rightmost_sw_comb = 4'd14;
-        else if (sw_clean[15]) rightmost_sw_comb = 4'd15;
+        if      (sw_clean[0])  leftmost_sw_comb = 4'd0;
+        else if (sw_clean[1])  leftmost_sw_comb = 4'd1;
+        else if (sw_clean[2])  leftmost_sw_comb = 4'd2;
+        else if (sw_clean[3])  leftmost_sw_comb = 4'd3;
+        else if (sw_clean[4])  leftmost_sw_comb = 4'd4;
+        else if (sw_clean[5])  leftmost_sw_comb = 4'd5;
+        else if (sw_clean[6])  leftmost_sw_comb = 4'd6;
+        else if (sw_clean[7])  leftmost_sw_comb = 4'd7;
+        else if (sw_clean[8])  leftmost_sw_comb = 4'd8;
+        else if (sw_clean[9])  leftmost_sw_comb = 4'd9;
+        else if (sw_clean[10]) leftmost_sw_comb = 4'd10;
+        else if (sw_clean[11]) leftmost_sw_comb = 4'd11;
+        else if (sw_clean[12]) leftmost_sw_comb = 4'd12;
+        else if (sw_clean[13]) leftmost_sw_comb = 4'd13;
+        else if (sw_clean[14]) leftmost_sw_comb = 4'd14;
+        else if (sw_clean[15]) leftmost_sw_comb = 4'd15;
     end
 
-    // Latch rightmost active switch on initial start from IDLE (preserve on fast restart)
+    // Latch leftmost active switch on initial start from IDLE (preserve on fast restart)
     always_ff @(posedge clk) begin
         if ((game_state == 2'd0) && start_game_pulse) begin
-            rightmost_sw <= (|sw_clean) ? rightmost_sw_comb : 4'd3;
+            leftmost_sw <= (|sw_clean) ? leftmost_sw_comb : 4'd3;
         end
     end
 
@@ -178,7 +178,7 @@ module top (
         .start_game_pulse (start_game_pulse),
         .return_to_idle   (return_to_idle),
         .sw_sync          (sw_clean),
-        .rightmost_sw     (rightmost_sw),
+        .leftmost_sw     (leftmost_sw),
         .game_state       (game_state),
         .seq_led_on       (seq_led_on),
         .active_lane      (active_lane),
@@ -272,7 +272,7 @@ module top (
     seg_glyph_t  digit3 = G_BLANK; // [1] Leftmost (AN3)
     seg_glyph_t  digit2 = G_BLANK; // [2]          (AN2)
     seg_glyph_t  digit1 = G_BLANK; // [3]          (AN1)
-    seg_glyph_t  digit0 = G_BLANK; // [4] Rightmost(AN0)
+    seg_glyph_t  digit0 = G_BLANK; // [4] leftmost(AN0)
     seg_glyph_t  active_glyph = G_BLANK;
 
     logic [16:0] refresh_cnt = 17'd0;
