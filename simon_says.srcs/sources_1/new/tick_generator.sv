@@ -25,10 +25,26 @@ module tick_gen #(
     logic [31:0] cycle_cnt;
 
     // Clamp speed_active into 0..9 and linearly scale step duration from slowest (0) to fastest (9)
+    logic [31:0] target_period_comb;
     always_comb begin
         clamped_speed      = (speed_active <= 4'd9) ? speed_active : 4'd9;
-        step_period_cycles = SLOWEST_CYCLES - ((STEP_SPAN * 32'(clamped_speed)) / 32'd9);
-        half_period_cycles = step_period_cycles >> 1;
+        case (clamped_speed)
+            4'd0:    target_period_comb = SLOWEST_CYCLES;
+            4'd1:    target_period_comb = SLOWEST_CYCLES - ((STEP_SPAN * 1) / 9);
+            4'd2:    target_period_comb = SLOWEST_CYCLES - ((STEP_SPAN * 2) / 9);
+            4'd3:    target_period_comb = SLOWEST_CYCLES - ((STEP_SPAN * 3) / 9);
+            4'd4:    target_period_comb = SLOWEST_CYCLES - ((STEP_SPAN * 4) / 9);
+            4'd5:    target_period_comb = SLOWEST_CYCLES - ((STEP_SPAN * 5) / 9);
+            4'd6:    target_period_comb = SLOWEST_CYCLES - ((STEP_SPAN * 6) / 9);
+            4'd7:    target_period_comb = SLOWEST_CYCLES - ((STEP_SPAN * 7) / 9);
+            4'd8:    target_period_comb = SLOWEST_CYCLES - ((STEP_SPAN * 8) / 9);
+            default: target_period_comb = FASTEST_CYCLES;
+        endcase
+    end
+    
+    always_ff @(posedge clk) begin
+        step_period_cycles <= target_period_comb;
+        half_period_cycles <= target_period_comb >> 1;
     end
 
     // Drive led_on_phase during the first half of the step and pulse step_tick at the end

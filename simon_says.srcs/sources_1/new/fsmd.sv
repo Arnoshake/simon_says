@@ -59,7 +59,7 @@ module fsmd (
             S_GAME_OVER: begin
                 if (start_game_pulse) begin
                     next_state = S_SHOW_SEQ; // Quick restart with same config
-                end else if (return_to_idle) begin //QUESTION: should we have this separate flag or should we bring in all the inputs?
+                end else if (return_to_idle) begin 
                     next_state = S_IDLE; // Change the game configuration
                 end
             end

@@ -277,6 +277,49 @@ module top (
 
     logic [16:0] refresh_cnt = 17'd0;
     logic [1:0]  mux_sel = 2'd0;
+    
+    // Replace the division in top.sv Section 6 with registered Binary-to-BCD
+    logic [3:0] bcd_thousands, bcd_hundreds, bcd_tens, bcd_ones;
+
+    logic [3:0]  bcd_thousands = 4'd0, bcd_hundreds = 4'd0, bcd_tens = 4'd0, bcd_ones = 4'd0;
+    logic [13:0] bcd_last_score = 14'h3FFF;
+    logic [13:0] bcd_shift_in;
+    logic [15:0] bcd_acc;
+    logic [3:0]  bcd_bit_cnt = 4'd0;
+    logic        bcd_busy = 1'b0;
+
+    always_ff @(posedge clk) begin
+        if (!bcd_busy) begin
+            if (score != bcd_last_score) begin
+                bcd_last_score <= score;
+                bcd_shift_in   <= score;
+                bcd_acc        <= 16'd0;
+                bcd_bit_cnt    <= 4'd14;
+                bcd_busy       <= 1'b1;
+            end
+        end else begin
+            logic [15:0] next_bcd;
+            next_bcd = bcd_acc;
+            if (next_bcd[3:0]   >= 4'd5) next_bcd[3:0]   = next_bcd[3:0]   + 4'd3;
+            if (next_bcd[7:4]   >= 4'd5) next_bcd[7:4]   = next_bcd[7:4]   + 4'd3;
+            if (next_bcd[11:8]  >= 4'd5) next_bcd[11:8]  = next_bcd[11:8]  + 4'd3;
+            if (next_bcd[15:12] >= 4'd5) next_bcd[15:12] = next_bcd[15:12] + 4'd3;
+            next_bcd = {next_bcd[14:0], bcd_shift_in[13]};
+
+            bcd_acc      <= next_bcd;
+            bcd_shift_in <= {bcd_shift_in[12:0], 1'b0};
+
+            if (bcd_bit_cnt == 4'd1) begin
+                bcd_thousands <= next_bcd[15:12];
+                bcd_hundreds  <= next_bcd[11:8];
+                bcd_tens      <= next_bcd[7:4];
+                bcd_ones      <= next_bcd[3:0];
+                bcd_busy      <= 1'b0;
+            end else begin
+                bcd_bit_cnt <= bcd_bit_cnt - 4'd1;
+            end
+        end
+    end
 
     // 1. Choose what each of the 4 digits should display
     always_comb begin
@@ -294,11 +337,10 @@ module top (
                 digit0 = (speed_lvl <= 4'd9) ? seg_glyph_t'(speed_lvl) : G_9;
             end
             2'd1, 2'd2: begin
-                // Active game: decimal score across [1][2][3][4]
-                digit3 = seg_glyph_t'((score / 14'd1000) % 14'd10);
-                digit2 = seg_glyph_t'((score / 14'd100)  % 14'd10);
-                digit1 = seg_glyph_t'((score / 14'd10)   % 14'd10);
-                digit0 = seg_glyph_t'( score              % 14'd10);
+                digit3 = seg_glyph_t'(bcd_thousands);
+                digit2 = seg_glyph_t'(bcd_hundreds);
+                digit1 = seg_glyph_t'(bcd_tens);
+                digit0 = seg_glyph_t'(bcd_ones);
             end
             2'd3: begin
                 // Game over: [L][O][S][E]
