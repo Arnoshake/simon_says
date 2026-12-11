@@ -10,7 +10,7 @@ module simon_says #(
     input  logic        start_game_pulse, // 1-cycle pulse from btnC
     input  logic        return_to_idle,   // 1-cycle pulse to return to IDLE from GAME_OVER
     input  logic [15:0] sw_sync,          // Debounced switch states (stay in position)
-    input  logic [3:0]  rightmost_sw,     // Latched upper lane bound (0..15)
+    input  logic [3:0]  leftmost_sw,     // Latched upper lane bound (0..15)
     output logic [1:0]  game_state,       // 0: IDLE, 1: SHOW_SEQ, 2: PLAYER_TURN, 3: GAME_OVER
     output logic        seq_led_on,       // 1 while illuminating a sequence step
     output logic [3:0]  active_lane,      // Active sequence lane (0..15)
@@ -96,6 +96,22 @@ module simon_says #(
     // -------------------------------------------------------------------------
     // 3. Combinational Phase Status & Control Flags
     // -------------------------------------------------------------------------
+    
+    function automatic logic [3:0] wrap_lane(
+        input logic [3:0] val,
+        input logic [3:0] max_sw
+    );
+        logic [4:0] mod;
+        logic [4:0] v;
+        mod = {1'b0, max_sw} + 5'd1;
+        v   = {1'b0, val};
+        if (v >= (mod << 3)) v = v - (mod << 3);
+        if (v >= (mod << 2)) v = v - (mod << 2);
+        if (v >= (mod << 1)) v = v - (mod << 1);
+        if (v >= mod)        v = v - mod;
+        return v[3:0];
+    endfunction
+    
     logic [15:0] sw_toggle;
     logic        sw_toggled;
     logic [3:0]  expected_lane;
@@ -104,11 +120,13 @@ module simon_says #(
     assign sw_toggled = (sw_toggle != 16'd0);
     assign seq_gen_enable = start_game_pulse;
 
-    assign expected_lane = (master_sequence[turn_idx] <= rightmost_sw)
-                           ? master_sequence[turn_idx]
-                           : ((rightmost_sw == 4'd0)
-                              ? 4'd0
-                              : (master_sequence[turn_idx] % ({1'b0, rightmost_sw} + 5'd1)));
+    assign expected_lane = wrap_lane(master_sequence[turn_idx], leftmost_sw);
+                              
+    // Register expected_lane in S_SHOW_SEQ / S_PLAYER_TURN instead of computing % on the switch path
+    logic [3:0] expected_lane_q;
+    always_ff @(posedge clk) begin
+        expected_lane_q <= expected_lane;
+    end
 
     always_ff @(posedge clk) begin
         seq_gen_enable_d <= seq_gen_enable;
@@ -134,7 +152,7 @@ module simon_says #(
 
         // Drive wrong_input and turn_done when a switch toggles during S_PLAYER_TURN
         if (!start_game_pulse && (state_q == S_PLAYER_TURN) && sw_toggled) begin
-            if (!($onehot(sw_toggle) && sw_toggle[expected_lane])) begin
+            if (!($onehot(sw_toggle) && sw_toggle[expected_lane_q])) begin
                 wrong_input = 1'b1;
             end else if (($bits(seq_len))'(turn_idx) == (seq_len - ($bits(seq_len))'(1))) begin
                 turn_done = 1'b1;
@@ -177,15 +195,11 @@ module simon_says #(
             play_idx   <= '0;
             seq_led_on <= 1'b0;
         end else if (state_q == S_SHOW_SEQ) begin
-            // TODO: Set active_lane from master_sequence[play_idx] (clamped/masked to rightmost_sw)
-            active_lane <= (master_sequence[play_idx] <= rightmost_sw) // make sure the sequence idx is within the active lane
-                           ? master_sequence[play_idx] // sequence idx is within the lane
-                           : ((rightmost_sw == 4'd0) //if the sequence idx is outside the active lane due to the active lane being 1 switch wide
-                              ? 4'd0 // sets the active lane to that single switch
-                              : (master_sequence[play_idx] % ({1'b0, rightmost_sw} + 5'd1))); // otherwise modulus the sequence so it is within
-            // TODO: Drive seq_led_on from led_on_phase
+        
+            active_lane <= wrap_lane(master_sequence[play_idx], leftmost_sw);
+
             seq_led_on <= led_on_phase;
-            // TODO: Increment play_idx on step_tick while play_idx < seq_len - 1; reset play_idx/turn_idx when done
+
             
             // Step to next sequence entry on step_tick
             if (step_tick) begin
@@ -214,7 +228,7 @@ module simon_says #(
         end else if (state_q == S_PLAYER_TURN) begin
             if (sw_toggled) begin
                 // Require a single switch toggle on the expected lane
-                if ($onehot(sw_toggle) && sw_toggle[expected_lane]) begin
+                if ($onehot(sw_toggle) && sw_toggle[expected_lane_q]) begin
                     if (($bits(seq_len))'(turn_idx) < (seq_len - ($bits(seq_len))'(1))) begin
                         turn_idx <= turn_idx + ($bits(turn_idx))'(1);
                     end else begin
@@ -232,9 +246,7 @@ module simon_says #(
     // -------------------------------------------------------------------------
     // 8. Phase D: Game Over Housekeeping (S_GAME_OVER)
     // -------------------------------------------------------------------------
-    // TODO: If start_game_pulse is used for quick restart, re-initialize game state/sequence here
-    // (Handled in single-driver blocks above so Vivado does not infer multiple drivers)
-
+    
     // -------------------------------------------------------------------------
     // 9. Power-Up Defaults
     // -------------------------------------------------------------------------

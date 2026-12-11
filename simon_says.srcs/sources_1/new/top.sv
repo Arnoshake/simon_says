@@ -127,38 +127,38 @@ module top (
     end
 
     // -------------------------------------------------------------------------
-    // 2c. Establishing the "Event Lane" (Rightmost ON switch latched at start)
+    // 2c. Establishing the "Event Lane" (leftmost ON switch latched at start)
     // -------------------------------------------------------------------------
-    // Rightmost ON switch (lowest index 0..15; sw[0] is rightmost) latched at
+    // leftmost ON switch (lowest index 0..15; sw[0] is leftmost) latched at
     // game start sets the inclusive upper switch index (0..15) for sequence lanes.
-    logic [3:0] rightmost_sw_comb;
-    logic [3:0] rightmost_sw = 4'd3;
+    logic [3:0] leftmost_sw_comb;
+    logic [3:0] leftmost_sw = 4'd3;
 
     always_comb begin
-        rightmost_sw_comb = 4'd0;
+        leftmost_sw_comb = 4'd0;
 
-        if      (sw_clean[0])  rightmost_sw_comb = 4'd0;
-        else if (sw_clean[1])  rightmost_sw_comb = 4'd1;
-        else if (sw_clean[2])  rightmost_sw_comb = 4'd2;
-        else if (sw_clean[3])  rightmost_sw_comb = 4'd3;
-        else if (sw_clean[4])  rightmost_sw_comb = 4'd4;
-        else if (sw_clean[5])  rightmost_sw_comb = 4'd5;
-        else if (sw_clean[6])  rightmost_sw_comb = 4'd6;
-        else if (sw_clean[7])  rightmost_sw_comb = 4'd7;
-        else if (sw_clean[8])  rightmost_sw_comb = 4'd8;
-        else if (sw_clean[9])  rightmost_sw_comb = 4'd9;
-        else if (sw_clean[10]) rightmost_sw_comb = 4'd10;
-        else if (sw_clean[11]) rightmost_sw_comb = 4'd11;
-        else if (sw_clean[12]) rightmost_sw_comb = 4'd12;
-        else if (sw_clean[13]) rightmost_sw_comb = 4'd13;
-        else if (sw_clean[14]) rightmost_sw_comb = 4'd14;
-        else if (sw_clean[15]) rightmost_sw_comb = 4'd15;
+        if      (sw_clean[0])  leftmost_sw_comb = 4'd0;
+        else if (sw_clean[1])  leftmost_sw_comb = 4'd1;
+        else if (sw_clean[2])  leftmost_sw_comb = 4'd2;
+        else if (sw_clean[3])  leftmost_sw_comb = 4'd3;
+        else if (sw_clean[4])  leftmost_sw_comb = 4'd4;
+        else if (sw_clean[5])  leftmost_sw_comb = 4'd5;
+        else if (sw_clean[6])  leftmost_sw_comb = 4'd6;
+        else if (sw_clean[7])  leftmost_sw_comb = 4'd7;
+        else if (sw_clean[8])  leftmost_sw_comb = 4'd8;
+        else if (sw_clean[9])  leftmost_sw_comb = 4'd9;
+        else if (sw_clean[10]) leftmost_sw_comb = 4'd10;
+        else if (sw_clean[11]) leftmost_sw_comb = 4'd11;
+        else if (sw_clean[12]) leftmost_sw_comb = 4'd12;
+        else if (sw_clean[13]) leftmost_sw_comb = 4'd13;
+        else if (sw_clean[14]) leftmost_sw_comb = 4'd14;
+        else if (sw_clean[15]) leftmost_sw_comb = 4'd15;
     end
 
-    // Latch rightmost active switch on initial start from IDLE (preserve on fast restart)
+    // Latch leftmost active switch on initial start from IDLE (preserve on fast restart)
     always_ff @(posedge clk) begin
         if ((game_state == 2'd0) && start_game_pulse) begin
-            rightmost_sw <= (|sw_clean) ? rightmost_sw_comb : 4'd3;
+            leftmost_sw <= (|sw_clean) ? leftmost_sw_comb : 4'd3;
         end
     end
 
@@ -178,7 +178,7 @@ module top (
         .start_game_pulse (start_game_pulse),
         .return_to_idle   (return_to_idle),
         .sw_sync          (sw_clean),
-        .rightmost_sw     (rightmost_sw),
+        .leftmost_sw     (leftmost_sw),
         .game_state       (game_state),
         .seq_led_on       (seq_led_on),
         .active_lane      (active_lane),
@@ -272,11 +272,54 @@ module top (
     seg_glyph_t  digit3 = G_BLANK; // [1] Leftmost (AN3)
     seg_glyph_t  digit2 = G_BLANK; // [2]          (AN2)
     seg_glyph_t  digit1 = G_BLANK; // [3]          (AN1)
-    seg_glyph_t  digit0 = G_BLANK; // [4] Rightmost(AN0)
+    seg_glyph_t  digit0 = G_BLANK; // [4] leftmost(AN0)
     seg_glyph_t  active_glyph = G_BLANK;
 
     logic [16:0] refresh_cnt = 17'd0;
     logic [1:0]  mux_sel = 2'd0;
+    
+    // Replace the division in top.sv Section 6 with registered Binary-to-BCD
+    logic [3:0] bcd_thousands, bcd_hundreds, bcd_tens, bcd_ones;
+
+    logic [3:0]  bcd_thousands = 4'd0, bcd_hundreds = 4'd0, bcd_tens = 4'd0, bcd_ones = 4'd0;
+    logic [13:0] bcd_last_score = 14'h3FFF;
+    logic [13:0] bcd_shift_in;
+    logic [15:0] bcd_acc;
+    logic [3:0]  bcd_bit_cnt = 4'd0;
+    logic        bcd_busy = 1'b0;
+
+    always_ff @(posedge clk) begin
+        if (!bcd_busy) begin
+            if (score != bcd_last_score) begin
+                bcd_last_score <= score;
+                bcd_shift_in   <= score;
+                bcd_acc        <= 16'd0;
+                bcd_bit_cnt    <= 4'd14;
+                bcd_busy       <= 1'b1;
+            end
+        end else begin
+            logic [15:0] next_bcd;
+            next_bcd = bcd_acc;
+            if (next_bcd[3:0]   >= 4'd5) next_bcd[3:0]   = next_bcd[3:0]   + 4'd3;
+            if (next_bcd[7:4]   >= 4'd5) next_bcd[7:4]   = next_bcd[7:4]   + 4'd3;
+            if (next_bcd[11:8]  >= 4'd5) next_bcd[11:8]  = next_bcd[11:8]  + 4'd3;
+            if (next_bcd[15:12] >= 4'd5) next_bcd[15:12] = next_bcd[15:12] + 4'd3;
+            next_bcd = {next_bcd[14:0], bcd_shift_in[13]};
+
+            bcd_acc      <= next_bcd;
+            bcd_shift_in <= {bcd_shift_in[12:0], 1'b0};
+
+            if (bcd_bit_cnt == 4'd1) begin
+                bcd_thousands <= next_bcd[15:12];
+                bcd_hundreds  <= next_bcd[11:8];
+                bcd_tens      <= next_bcd[7:4];
+                bcd_ones      <= next_bcd[3:0];
+                bcd_busy      <= 1'b0;
+            end else begin
+                bcd_bit_cnt <= bcd_bit_cnt - 4'd1;
+            end
+        end
+    end
 
     // 1. Choose what each of the 4 digits should display
     always_comb begin
@@ -294,11 +337,10 @@ module top (
                 digit0 = (speed_lvl <= 4'd9) ? seg_glyph_t'(speed_lvl) : G_9;
             end
             2'd1, 2'd2: begin
-                // Active game: decimal score across [1][2][3][4]
-                digit3 = seg_glyph_t'((score / 14'd1000) % 14'd10);
-                digit2 = seg_glyph_t'((score / 14'd100)  % 14'd10);
-                digit1 = seg_glyph_t'((score / 14'd10)   % 14'd10);
-                digit0 = seg_glyph_t'( score              % 14'd10);
+                digit3 = seg_glyph_t'(bcd_thousands);
+                digit2 = seg_glyph_t'(bcd_hundreds);
+                digit1 = seg_glyph_t'(bcd_tens);
+                digit0 = seg_glyph_t'(bcd_ones);
             end
             2'd3: begin
                 // Game over: [L][O][S][E]
